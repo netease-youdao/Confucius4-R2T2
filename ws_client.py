@@ -23,6 +23,7 @@ import soundfile as sf
 from tqdm import tqdm
 
 SAMPLE_RATE = 16000
+DEFAULT_TAIL_PAD_MS = 500
 NUM_CHANNELS = 1
 CHUNK_SIZE_MS = 160          # Send one frame every 160 ms
 LANGUAGE = "zhen"            # zhen/Chinese/English
@@ -36,21 +37,20 @@ DEFAULT_AUDIO_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "resources", "test.wav"
 )
 
-async def send_audio_new(websocket, input_file_path, block_size, num_channels):
+async def send_audio_new(websocket, input_file_path, block_size, num_channels,
+                         sample_rate=SAMPLE_RATE, tail_pad_ms=DEFAULT_TAIL_PAD_MS):
     index = 0
     for audio_block in sf.blocks(input_file_path, dtype="int16",
                                  blocksize=block_size, always_2d=False):
-        if audio_block.ndim == 1:
-            audio_block = audio_block.reshape(-1, 1)
-
-        if len(audio_block) < block_size:
-            pad_n = int(SAMPLE_RATE * 0.5)
-            zeros = np.zeros((pad_n, num_channels), dtype="int16")
-            audio_block = np.vstack([audio_block, zeros])
-
         await websocket.send(audio_block.tobytes())
         index += 1
-    
+
+    pad_samples = round(sample_rate * tail_pad_ms / 1000) if index else 0
+    for start in range(0, pad_samples, block_size):
+        frames = min(block_size, pad_samples - start)
+        await websocket.send(np.zeros((frames, num_channels), dtype="int16").tobytes())
+        index += 1
+
     await websocket.send(YOUDAO_ONETIME_ASR_EOS_STRING)
     print(f"Sent {index} audio frames; waiting for the final result")
 
@@ -96,7 +96,8 @@ async def receive_audio_new(websocket, asr_save_file, audio_id):
         file.write(final_line)
 
 
-async def test_service_ws_from_file_new(audio_path, asr_save_file, audio_id, websocket_uri):
+async def test_service_ws_from_file_new(audio_path, asr_save_file, audio_id, websocket_uri,
+                                        tail_pad_ms=DEFAULT_TAIL_PAD_MS):
     requestId = str(uuid.uuid4())
     print(f"requestId={requestId}")
 
@@ -120,18 +121,20 @@ async def test_service_ws_from_file_new(audio_path, asr_save_file, audio_id, web
         await websocket.send(json.dumps(metadata))
 
         send_task = asyncio.create_task(
-            send_audio_new(websocket, audio_path, block_size, num_channels))
+            send_audio_new(websocket, audio_path, block_size, num_channels,
+                           sample_rate=sample_rate, tail_pad_ms=tail_pad_ms))
         recv_task = asyncio.create_task(
             receive_audio_new(websocket, asr_save_file, audio_id))
         await asyncio.gather(send_task, recv_task)
 
 
-def test_one_audio(audio_path, asr_save_file, audio_id, websocket_uri, max_retries=1):
+def test_one_audio(audio_path, asr_save_file, audio_id, websocket_uri, max_retries=1,
+                   tail_pad_ms=DEFAULT_TAIL_PAD_MS):
     for attempt in range(1 + max_retries):
         try:
             asyncio.run(test_service_ws_from_file_new(
                 audio_path=audio_path, asr_save_file=asr_save_file,
-                audio_id=audio_id, websocket_uri=websocket_uri))
+                audio_id=audio_id, websocket_uri=websocket_uri, tail_pad_ms=tail_pad_ms))
             return
         except Exception as e:
             if attempt < max_retries:
@@ -163,7 +166,14 @@ def parse_args():
         default=None,
         help="Identifier written next to the result; defaults to the audio file basename",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--tail-pad-ms", "--tail_pad_ms", type=int, default=DEFAULT_TAIL_PAD_MS,
+        help="Silence to send once before EOS in ms (default: %(default)s; 0 disables).",
+    )
+    args = parser.parse_args()
+    if args.tail_pad_ms < 0:
+        parser.error("--tail-pad-ms must be non-negative")
+    return args
 
 
 def test_client():
@@ -175,6 +185,7 @@ def test_client():
         asr_save_file=args.save,
         audio_id=audio_id,
         websocket_uri=args.uri,
+        tail_pad_ms=args.tail_pad_ms,
     )
 
 if __name__ == "__main__":

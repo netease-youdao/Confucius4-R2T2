@@ -41,6 +41,7 @@ INFER_MODE="${INFER_MODE:-stream_vllm}"
 LANGUAGE="${LANGUAGE:-Chinese}"
 CHUNK_SIZE_MS="${CHUNK_SIZE_MS:-160}"
 LOOKAHEAD_MS="${LOOKAHEAD_MS:-160}"
+TAIL_PAD_MS="${TAIL_PAD_MS:-500}"
 UNFIXED_TOKEN_NUM="${UNFIXED_TOKEN_NUM:-1}"
 CONTEXT="${CONTEXT:-}"
 LOG_FILE="${LOG_FILE:-run_example.log}"
@@ -59,6 +60,7 @@ Options (all accept both --key value and --key=value):
   --language <str>
   --chunk_size_ms <int>
   --lookahead_ms <int>
+  --tail_pad_ms <int>     Trailing silence in ms (TAIL_PAD_MS, default: 500; 0 disables)
   --unfixed_token_num <int>
   --context <str>
   --log_file <path>
@@ -101,6 +103,8 @@ while [[ $# -gt 0 ]]; do
             parse_value "$1" "${2-}"; CHUNK_SIZE_MS="${PARSED_VALUE}"; shift "${SHIFT_COUNT}" ;;
         --lookahead_ms|--lookahead_ms=*)
             parse_value "$1" "${2-}"; LOOKAHEAD_MS="${PARSED_VALUE}"; shift "${SHIFT_COUNT}" ;;
+        --tail_pad_ms|--tail_pad_ms=*)
+            parse_value "$1" "${2-}"; TAIL_PAD_MS="${PARSED_VALUE}"; shift "${SHIFT_COUNT}" ;;
         --unfixed_token_num|--unfixed_token_num=*)
             parse_value "$1" "${2-}"; UNFIXED_TOKEN_NUM="${PARSED_VALUE}"; shift "${SHIFT_COUNT}" ;;
         --context|--context=*)
@@ -164,6 +168,7 @@ python -u "${SCRIPT_DIR}/example.py" \
     --language "${LANGUAGE}" \
     --chunk_size_ms "${CHUNK_SIZE_MS}" \
     --lookahead_ms "${LOOKAHEAD_MS}" \
+    --tail_pad_ms "${TAIL_PAD_MS}" \
     --unfixed_token_num "${UNFIXED_TOKEN_NUM}" \
     --context "${CONTEXT}" \
     2>&1 | tee "${LOG_FILE}"

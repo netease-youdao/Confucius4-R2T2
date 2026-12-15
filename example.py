@@ -198,13 +198,18 @@ def parse_args():
                    help="Language hint (e.g. Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish，Arabi). None if not set.")
     p.add_argument("--chunk_size_ms", type=int, default=160,
                    help="Chunk size in milliseconds (default: 160).")
+    p.add_argument("--tail_pad_ms", type=int, default=500,
+                   help="Silence to append once at end of file in ms (default: 500; 0 disables).")
     p.add_argument("--lookahead_ms", "--lookahead_ms", dest="lookahead_ms", type=int, default=160,
                    help="Lookahead size in milliseconds (default: 160). "
                         "`--lookahead_ms` is accepted as a deprecated alias.")
     p.add_argument("--unfixed_token_num", type=int, default=1,
                    help="Number of unfixed tokens (default: 1).")
     p.add_argument("--context", type=str, default="", help="Context / hotword hint.")
-    return p.parse_args()
+    args = p.parse_args()
+    if args.tail_pad_ms < 0:
+        p.error("--tail_pad_ms must be non-negative")
+    return args
 
 if __name__ == "__main__":
     args = parse_args()
@@ -212,6 +217,8 @@ if __name__ == "__main__":
     print(f"Loading audio from {args.audio} ...")
     wav,sr = read_wav_bytes_with_librosa(args.audio)
     wav16k = _resample_to_16k(wav, sr)
+    if wav16k.size and args.tail_pad_ms:
+        wav16k = np.pad(wav16k, (0, args.tail_pad_ms * 16000 // 1000))
 
     chunk_size_sec = args.chunk_size_ms / 1000.0
     language = args.language if args.language and args.language != "None" else None
