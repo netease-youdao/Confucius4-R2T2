@@ -689,7 +689,8 @@ async def asr_stream_api_v0(request: Request, ws: Websocket):
                             seg_new_asr_text = ""
                         total_text = seg_final_text
 
-                        out_msg = {"text": seg_new_asr_text, "reset": True, "asr_cost_ms": asr_cost_ms}
+                        out_msg["text"] += seg_new_asr_text
+                        out_msg["reset"] = True
                         last_fixed_asr_text = ""
                     finish_cost_ms = round((time.time() - t0) * 1000, 1)
                     out_msg['total_cost_ms'] = vad_cost_ms + asr_cost_ms + finish_cost_ms
@@ -1142,7 +1143,8 @@ async def asr_stream_api_v1(request: Request, ws: Websocket):
                             seg_new_asr_text = ""
                         total_text = seg_final_text
 
-                        out_msg = {"text": seg_new_asr_text, "reset": True, "asr_cost_ms": asr_cost_ms}
+                        out_msg["text"] += seg_new_asr_text
+                        out_msg["reset"] = True
                         last_fixed_asr_text = ""
                     finish_cost_ms = round((time.time() - t0) * 1000, 1)
                     out_msg['total_cost_ms'] = vad_cost_ms + asr_cost_ms + finish_cost_ms
