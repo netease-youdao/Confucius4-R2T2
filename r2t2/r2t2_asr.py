@@ -15,10 +15,12 @@
 # limitations under the License.
 
 from dataclasses import dataclass
+from tempfile import TemporaryDirectory
 from typing import Any, Tuple, List, Optional, Union
 
 import numpy as np
 import torch,string,math,re
+from transformers import Qwen2TokenizerFast
 
 from qwen_asr.inference.qwen3_asr import Qwen3ASRModel
 from qwen_asr.inference.utils import (
@@ -187,6 +189,26 @@ class ASRStreamingState:
     _first_chunk_discarded: bool
 
 class R2T2ASRModel(Qwen3ASRModel):
+    @classmethod
+    def LLM(cls, model: str, *args, **kwargs) -> "R2T2ASRModel":
+        """Use the trained Qwen2 splitting rules for both prompting and rollback."""
+        if kwargs.get("tokenizer") is not None or kwargs.get("skip_tokenizer_init"):
+            return super().LLM(model, *args, **kwargs)
+
+        tokenizer = Qwen2TokenizerFast.from_pretrained(
+            model,
+            revision=kwargs.get("tokenizer_revision") or kwargs.get("revision"),
+            from_slow=True,
+            fix_mistral_regex=False,
+        )
+        tokenizer_dir = TemporaryDirectory(prefix="r2t2-tokenizer-")
+        tokenizer.save_pretrained(tokenizer_dir.name)
+        kwargs["tokenizer"] = tokenizer_dir.name
+        asr = super().LLM(model, *args, **kwargs)
+        asr._tokenizer_dir = tokenizer_dir
+        asr.processor.tokenizer = tokenizer
+        return asr
+
     def __init__(
         self,
         backend: str,
